@@ -1,27 +1,22 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from enum import Enum
 
 import pandas as pd
 
-
-class Signal(Enum):
-    BUY = "BUY"
-    SELL = "SELL"
-    HOLD = "HOLD"
+from .base import Signal
 
 
 @dataclass(frozen=True)
 class SMACrossover:
-    """Simple SMA crossover baseline strategy.
+    """Simple SMA crossover trend-following baseline.
 
-    BUY when the fast SMA crosses above the slow SMA.
-    SELL when it crosses below. Otherwise HOLD.
+    BUY when fast SMA crosses above slow SMA, SELL when it crosses below.
     """
 
     fast: int = 20
     slow: int = 50
+    name: str = "sma_crossover"
 
     def __post_init__(self) -> None:
         if self.fast >= self.slow:
@@ -30,7 +25,6 @@ class SMACrossover:
             raise ValueError(f"fast must be >= 2, got {self.fast}")
 
     def signals(self, close: pd.Series) -> pd.Series:
-        """Return a Series of Signal values aligned to `close`'s index."""
         if len(close) < self.slow + 1:
             return pd.Series([Signal.HOLD] * len(close), index=close.index)
         fast_ma = close.rolling(self.fast).mean()

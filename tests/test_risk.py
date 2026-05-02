@@ -9,6 +9,7 @@ from tradingharmen.risk import (
     check_pretrade,
     position_size,
     require_live_confirmation,
+    volatility_position_size,
 )
 
 
@@ -98,6 +99,38 @@ class TestPretradeChecks:
         acct = make_account()
         with pytest.raises(RiskRejection, match="non-positive"):
             check_pretrade(acct, proposed_notional=0.0, config=cfg)
+
+
+class TestVolatilityPositionSize:
+    def test_basic_sizing(self):
+        cfg = make_config(max_position_pct=1.0)  # disable notional cap
+        acct = make_account(net_liquidation=10_000)
+        # risk_budget = 10000 * 0.005 = 50
+        # stop_distance = 2.0 * 2.0 = 4.0
+        # raw_shares = 50 // 4 = 12
+        qty = volatility_position_size(acct, price=100.0, atr_value=2.0, config=cfg)
+        assert qty == 12
+
+    def test_higher_atr_reduces_size(self):
+        cfg = make_config(max_position_pct=1.0)
+        acct = make_account(net_liquidation=10_000)
+        low_vol = volatility_position_size(acct, price=100, atr_value=1.0, config=cfg)
+        high_vol = volatility_position_size(acct, price=100, atr_value=5.0, config=cfg)
+        assert low_vol > high_vol
+
+    def test_notional_cap_overrides(self):
+        # Vol-sizing wants more shares than the notional cap allows
+        cfg = make_config(max_position_pct=0.05)  # max 500 budget
+        acct = make_account(net_liquidation=10_000)
+        # raw_shares would be 50 // (0.5*2) = 50, but notional cap = 500/100 = 5
+        qty = volatility_position_size(acct, price=100, atr_value=0.5, config=cfg)
+        assert qty == 5
+
+    def test_negative_atr_rejected(self):
+        cfg = make_config()
+        acct = make_account()
+        with pytest.raises(ValueError, match="atr_value must be positive"):
+            volatility_position_size(acct, price=100, atr_value=-1, config=cfg)
 
 
 class TestLiveConfirmation:

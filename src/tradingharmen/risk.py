@@ -29,7 +29,7 @@ def position_size(
     price: float,
     config: Config,
 ) -> int:
-    """Calculate the number of shares to buy given risk constraints.
+    """Notional-cap sizing: max % of NetLiq per position.
 
     Returns 0 if the budget is too small to buy a single share.
     """
@@ -38,6 +38,38 @@ def position_size(
     budget = account.net_liquidation * config.max_position_pct
     shares = int(budget // price)
     return max(shares, 0)
+
+
+def volatility_position_size(
+    account: AccountSnapshot,
+    price: float,
+    atr_value: float,
+    config: Config,
+    risk_per_trade_pct: float = 0.005,
+    stop_atr_multiple: float = 2.0,
+) -> int:
+    """Volatility-targeted sizing: risk a fixed % of NetLiq per trade.
+
+    shares = (account_risk_budget) / (stop_distance)
+           = (NetLiq * risk_per_trade_pct) / (ATR * stop_atr_multiple)
+
+    Capped by `config.max_position_pct` so a single low-vol stock can't
+    eat the whole portfolio.
+    """
+    if price <= 0:
+        raise ValueError(f"price must be positive, got {price}")
+    if atr_value <= 0:
+        raise ValueError(f"atr_value must be positive, got {atr_value}")
+
+    risk_budget = account.net_liquidation * risk_per_trade_pct
+    stop_distance = atr_value * stop_atr_multiple
+    raw_shares = int(risk_budget // stop_distance)
+
+    # Apply notional cap
+    notional_cap = account.net_liquidation * config.max_position_pct
+    capped_shares = int(notional_cap // price)
+
+    return max(min(raw_shares, capped_shares), 0)
 
 
 def check_pretrade(

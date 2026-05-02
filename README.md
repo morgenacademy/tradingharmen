@@ -107,6 +107,36 @@ Risk gates blokkeren de trade als:
 - daily PnL < `-MAX_DAILY_LOSS_PCT` × NetLiquidation
 - onvoldoende cash
 
+## Daily run — alle strategieën over de hele watchlist
+
+Voor productiegebruik: één keer per dag na US-close (~22:00 NL):
+
+```bash
+python scripts/daily_run.py
+```
+
+Dit doet per run:
+1. Verbinding met IBKR Gateway
+2. **Regime-filter**: check SPY > 200-day SMA. Als nee: geen nieuwe long-entries.
+3. Voor elk symbool in de watchlist en elke strategie:
+   - SMA-crossover: trend-volgend, lange-termijn signaal
+   - Mean reversion: koop oversold (z-score ≤ -2), verkoop bij terugkeer naar mean
+4. Bij BUY-signaal: **volatility-targeted sizing** via ATR — risk/trade = 0.5% van NetLiq, stop = 2× ATR.
+   Notional gecapped op `MAX_POSITION_PCT`.
+5. Bij SELL-signaal op een gehouden positie: market-sell.
+6. Idempotent: bestaande posities worden overgeslagen, dubbele runs zijn veilig.
+
+### Cron-setup (Linux/Mac)
+
+```cron
+# Dagelijks om 22:00 NL tijd, ma-vr
+0 22 * * 1-5 cd /pad/naar/tradingharmen && .venv/bin/python scripts/daily_run.py >> logs/daily.log 2>&1
+```
+
+### Watchlist aanpassen
+
+Bewerk `src/tradingharmen/watchlist.py`. Default is 8 US large-caps + ETFs (fractional-eligible). EU-aandelen staan klaar maar zijn pas zinvol bij groter kapitaal (geen fractional).
+
 ---
 
 ## Live trading
@@ -161,6 +191,7 @@ scripts/            # backtest + Gateway starter
 - [x] Fase 1: scaffolding + IBKR connectie
 - [x] Fase 2: data + backtest
 - [x] Fase 3: risk gates + bracket orders (paper)
-- [ ] Fase 4: live met klein kapitaal, dagelijkse equity-rapportage
-- [ ] Fase 5: extra strategieën (mean reversion, momentum)
+- [x] Fase 4: volatility sizing + index trend filter + mean reversion + daily scheduler
+- [ ] Fase 5: live met klein kapitaal, dagelijkse equity-rapportage
 - [ ] Fase 6: VPS-deployment voor 24/7 monitoring
+- [ ] Fase 7: optionele LLM-filter (FinBERT-sentiment of nieuws-event detection)
